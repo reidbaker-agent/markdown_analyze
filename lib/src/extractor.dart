@@ -9,6 +9,12 @@ import 'models.dart';
 /// Extracts fenced `dart` code blocks from Markdown [content] while tracking
 /// outer non-Dart fences (such as ````markdown) so nested example fences are
 /// not misparsed.
+///
+/// Fences follow CommonMark 0.31 section 4.5: a closing fence uses the same
+/// character as the opening fence and is at least as long, a backtick fence's
+/// info string can't contain a backtick, and an unclosed fence runs to the end
+/// of the document. Unlike CommonMark, any indentation is accepted so fences
+/// nested in list items are found.
 List<MarkdownCodeBlock> extractMarkdownDartBlocks(
   String filePath,
   String content,
@@ -16,65 +22,72 @@ List<MarkdownCodeBlock> extractMarkdownDartBlocks(
   final lines = const LineSplitter().convert(content);
   final blocks = <MarkdownCodeBlock>[];
 
+  // The opening fence of the block being read, if any.
   String? fenceMarker;
+  // Whether the open fence is a `dart` fence, as opposed to a fence whose
+  // content is skipped.
+  var isDartFence = false;
   String? currentInfo;
   int? startLine;
   final buffer = <String>[];
 
-  final openRegex = RegExp(r'^(\s*)(`{3,}|~{3,})(.*)$');
+  void addBlock(int endLine) {
+    final code = buffer.join('\n');
+    final firstLine = startLine!;
+    blocks.add(
+      MarkdownCodeBlock(
+        filePath: filePath,
+        startLine: firstLine,
+        endLine: endLine < firstLine ? firstLine : endLine,
+        infoString: currentInfo!,
+        code: code,
+        isExpectedErrorExample: _detectExpectedError(lines, firstLine, code),
+        isAntiPatternExample: _detectAntiPattern(lines, firstLine, code),
+      ),
+    );
+  }
 
   for (var i = 0; i < lines.length; i++) {
     final line = lines[i];
-    if (fenceMarker == null) {
-      final match = openRegex.firstMatch(line);
-      if (match != null) {
-        final marker = match.group(2)!;
-        final info = match.group(3)!.trim();
-        if (info == 'dart' ||
-            info.startsWith('dart ') ||
-            info.startsWith('dart#')) {
-          fenceMarker = marker;
-          currentInfo = info;
-          startLine = i + 2; // 1-based first line of code inside fence
-          buffer.clear();
-        } else if (info.isEmpty || !info.contains('`')) {
-          fenceMarker = 'IGNORE:$marker';
-        }
+    final marker = fenceMarker;
+    if (marker == null) {
+      final match = _openFence.firstMatch(line);
+      if (match == null) continue;
+      final opener = match.group(1)!;
+      final info = match.group(2)!.trim();
+      if (opener.startsWith('`') && info.contains('`')) continue;
+      fenceMarker = opener;
+      isDartFence =
+          info == 'dart' ||
+          info.startsWith('dart ') ||
+          info.startsWith('dart#');
+      if (isDartFence) {
+        currentInfo = info;
+        startLine = i + 2; // 1-based first line of code inside fence
+        buffer.clear();
       }
-    } else if (fenceMarker.startsWith('IGNORE:')) {
-      final actualMarker = fenceMarker.substring('IGNORE:'.length);
-      if (RegExp('^\\s*$actualMarker\\s*\$').hasMatch(line)) {
-        fenceMarker = null;
-      }
-    } else {
-      if (RegExp('^\\s*$fenceMarker\\s*\$').hasMatch(line)) {
-        final code = buffer.join('\n');
-        final firstLine = startLine!;
-        final endLine = i; // 1-based line before closing fence
-        blocks.add(
-          MarkdownCodeBlock(
-            filePath: filePath,
-            startLine: firstLine,
-            endLine: endLine < firstLine ? firstLine : endLine,
-            infoString: currentInfo!,
-            code: code,
-            isExpectedErrorExample: _detectExpectedError(
-              lines,
-              firstLine,
-              code,
-            ),
-            isAntiPatternExample: _detectAntiPattern(lines, firstLine, code),
-          ),
-        );
-        fenceMarker = null;
-        currentInfo = null;
-        startLine = null;
-      } else {
-        buffer.add(line);
-      }
+    } else if (_closesFence(line, marker)) {
+      if (isDartFence) addBlock(i); // i is the 1-based line before the fence.
+      fenceMarker = null;
+      isDartFence = false;
+      currentInfo = null;
+      startLine = null;
+    } else if (isDartFence) {
+      buffer.add(line);
     }
   }
+  // An opener on the last line has no code lines, so it has no block.
+  if (isDartFence && startLine! <= lines.length) addBlock(lines.length);
   return blocks;
+}
+
+final _openFence = RegExp(r'^\s*(`{3,}|~{3,})(.*)$');
+
+/// Whether [line] closes a fence opened with [opener].
+bool _closesFence(String line, String opener) {
+  final trimmed = line.trim();
+  return trimmed.length >= opener.length &&
+      trimmed.split('').every((c) => c == opener[0]);
 }
 
 bool _detectExpectedError(
