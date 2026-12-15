@@ -76,7 +76,8 @@ List<MarkdownCodeBlock> extractMarkdownDartBlocks(
       buffer.add(line);
     }
   }
-  if (isDartFence) addBlock(lines.length);
+  // An opener on the last line has no code lines, so it has no block.
+  if (isDartFence && startLine! <= lines.length) addBlock(lines.length);
   return blocks;
 }
 

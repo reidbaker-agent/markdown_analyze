@@ -111,5 +111,9 @@ final b = 2;
       expect(blocks.single.startLine, 4);
       expect(blocks.single.endLine, 5);
     });
+
+    test('an unclosed dart fence on the last line has no block', () {
+      expect(extractMarkdownDartBlocks('README.md', 'text\n```dart'), isEmpty);
+    });
   });
 }
