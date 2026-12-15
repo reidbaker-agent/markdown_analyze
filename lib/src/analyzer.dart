@@ -9,6 +9,7 @@ import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/file_system/overlay_file_system.dart';
 import 'package:analyzer/file_system/physical_file_system.dart';
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import 'extractor.dart';
@@ -507,45 +508,42 @@ List<MarkdownDiagnostic> _runBatchSdkLinter({
       byFileName[fileName] = item;
     }
 
-    final proc = Process.runSync('dart', [
-      'analyze',
-      '--format=json',
-      tempDir.path,
-    ]);
+    final executable = resolveDartExecutable();
+    final arguments = ['analyze', '--format=json', tempDir.path];
+    final proc = Process.runSync(executable, arguments);
     final results = <MarkdownDiagnostic>[];
-    final outLines = const LineSplitter().convert(proc.stdout as String);
-    for (final line in outLines) {
-      if (!line.startsWith('{')) continue;
-      final json = jsonDecode(line) as Map<String, Object?>;
-      final rawList = (json['diagnostics'] as List<Object?>?) ?? const [];
-      for (final d in rawList.whereType<Map<String, Object?>>()) {
-        final type = d['type'] as String? ?? '';
-        if (type != 'LINT') continue;
-        final code = (d['code'] as String? ?? '').toLowerCase();
-        if (config.disabledLints.contains(code)) continue;
-        final loc = d['location'] as Map<String, Object?>?;
-        final fileName = p.basename(loc?['file'] as String? ?? '');
-        final staged = byFileName[fileName];
-        if (staged == null) continue;
-        final range = loc?['range'] as Map<String, Object?>?;
-        final start = range?['start'] as Map<String, Object?>?;
-        final offset = start?['offset'] as int? ?? 0;
-        if (offset < staged.bodyStartOffset || offset > staged.bodyEndOffset) {
-          continue;
-        }
-        final rawSev = _mapAnalyzerSeverity(d['severity'] as String? ?? 'info');
-        final effectiveSev = config.effectiveSeverity(code, rawSev);
-        if (effectiveSev == MarkdownDiagnosticSeverity.ignore) continue;
-        results.add(
-          MarkdownDiagnostic(
-            block: staged.block,
-            code: code,
-            severity: effectiveSev,
-            message: d['problemMessage'] as String? ?? code,
-            wrappingMode: staged.mode,
-          ),
-        );
+    final reported = decodeDartAnalyzeDiagnostics(
+      proc,
+      executable: executable,
+      arguments: arguments,
+    );
+    for (final d in reported) {
+      final type = d['type'] as String? ?? '';
+      if (type != 'LINT') continue;
+      final code = (d['code'] as String? ?? '').toLowerCase();
+      if (config.disabledLints.contains(code)) continue;
+      final loc = d['location'] as Map<String, Object?>?;
+      final fileName = p.basename(loc?['file'] as String? ?? '');
+      final staged = byFileName[fileName];
+      if (staged == null) continue;
+      final range = loc?['range'] as Map<String, Object?>?;
+      final start = range?['start'] as Map<String, Object?>?;
+      final offset = start?['offset'] as int? ?? 0;
+      if (offset < staged.bodyStartOffset || offset > staged.bodyEndOffset) {
+        continue;
       }
+      final rawSev = _mapAnalyzerSeverity(d['severity'] as String? ?? 'info');
+      final effectiveSev = config.effectiveSeverity(code, rawSev);
+      if (effectiveSev == MarkdownDiagnosticSeverity.ignore) continue;
+      results.add(
+        MarkdownDiagnostic(
+          block: staged.block,
+          code: code,
+          severity: effectiveSev,
+          message: d['problemMessage'] as String? ?? code,
+          wrappingMode: staged.mode,
+        ),
+      );
     }
     return results;
   } finally {
@@ -553,6 +551,57 @@ List<MarkdownDiagnostic> _runBatchSdkLinter({
       tempDir.deleteSync(recursive: true);
     }
   }
+}
+
+/// The `dart` executable for the batch lint pass.
+///
+/// Prefers the `dart` beside [resolvedExecutable] (default:
+/// [Platform.resolvedExecutable]) so lints come from the SDK that runs the
+/// in-process analysis, not whichever `dart` is first on `PATH`. Falls back to
+/// `dart` on `PATH` when there is no SDK beside it, as in an AOT-compiled
+/// executable.
+@visibleForTesting
+String resolveDartExecutable({String? resolvedExecutable}) {
+  final exe = resolvedExecutable ?? Platform.resolvedExecutable;
+  final sibling = p.join(
+    p.dirname(exe),
+    Platform.isWindows ? 'dart.exe' : 'dart',
+  );
+  return File(sibling).existsSync() ? sibling : 'dart';
+}
+
+/// The diagnostics in the `dart analyze --format=json` report printed by
+/// [result].
+///
+/// Throws a [ProcessException] when [result] has no report, such as when
+/// `dart analyze` fails to start analysis, so a failed lint pass is never
+/// mistaken for a clean one.
+@visibleForTesting
+List<Map<String, Object?>> decodeDartAnalyzeDiagnostics(
+  ProcessResult result, {
+  required String executable,
+  required List<String> arguments,
+}) {
+  for (final line in const LineSplitter().convert(result.stdout as String)) {
+    if (!line.startsWith('{')) continue;
+    final Object? json;
+    try {
+      json = jsonDecode(line);
+    } on FormatException {
+      continue;
+    }
+    if (json case {'diagnostics': final List<Object?> diagnostics}) {
+      return diagnostics.whereType<Map<String, Object?>>().toList();
+    }
+  }
+  throw ProcessException(
+    executable,
+    arguments,
+    'no JSON diagnostics report in output '
+    '(exit code ${result.exitCode}): '
+    '${(result.stderr as String).trim()}',
+    result.exitCode,
+  );
 }
 
 MarkdownDiagnosticSeverity _mapAnalyzerSeverity(String severityName) {

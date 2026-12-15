@@ -2,7 +2,8 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-export 'src/analyzer.dart';
+export 'src/analyzer.dart'
+    hide decodeDartAnalyzeDiagnostics, resolveDartExecutable;
 export 'src/extractor.dart';
 export 'src/models.dart';
 export 'src/wrapper.dart';
