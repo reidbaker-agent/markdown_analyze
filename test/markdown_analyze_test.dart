@@ -237,7 +237,7 @@ import 'package:test/test.dart';
   final liveReposRoot = Platform.environment['MARKDOWN_ANALYZE_REPOS'];
   group(
     'Real Repository Integration Verification',
-    skip: liveReposRoot == null
+    skip: (liveReposRoot ?? '').isEmpty
         ? 'Set MARKDOWN_ANALYZE_REPOS to run live repository checks.'
         : null,
     () {

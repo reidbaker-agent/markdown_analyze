@@ -1,9 +1,9 @@
 # Ambient imports
 
 ```dart
-final String skillPath = p.join('skills', 'my-skill', 'SKILL.md');
+final ArgParser parser = ArgParser()..addFlag('verbose');
 ```
 
 ```dart
-final int notAPath = p.join('skills', 'SKILL.md');
+final int notAParser = ArgParser();
 ```

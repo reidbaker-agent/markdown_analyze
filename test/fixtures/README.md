@@ -11,5 +11,7 @@ upstream files listed below, so the tests don't depend on a local checkout.
 | `flutter_widgets/` | A `StatelessWidget` without `package:flutter` in the package config reports nothing for the unresolved superclass or the diagnostics it causes. | `flutter/skills` `skills/flutter-build-responsive-layout/SKILL.md` |
 | `ambient_imports/` | Consumer-configured imports resolve in blocks that don't import them. | `google/skills_lint.dart` `README.md` |
 
-The blocks with real errors in these files are intentional. Exclude
-`test/fixtures/` if you run `markdown_analyze` over this repository.
+The blocks with real errors in these files are intentional, so running the
+`markdown_analyze` command over the whole repository reports them. The command
+has no exclude option yet; a self-lint must leave `test/fixtures/` out, for
+example through `MarkdownAnalyzeConfig.excludedPathSegments`.

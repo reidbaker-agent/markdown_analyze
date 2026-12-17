@@ -15,6 +15,8 @@ void main() {
     p.absolute('.dart_tool/package_config.json'),
   );
 
+  // Runs with only [ambientImports], replacing the default ambient imports,
+  // so each fixture controls what resolves.
   Future<MarkdownAnalysisResult> analyzeFixture(
     String name, {
     List<String> ambientImports = const [],
@@ -57,23 +59,26 @@ void main() {
     test('resolve in blocks that do not import them', () async {
       final result = await analyzeFixture(
         'ambient_imports',
-        ambientImports: const ["import 'package:path/path.dart' as p;"],
+        ambientImports: const ["import 'package:args/args.dart';"],
       );
 
       expect(result.totalBlocks, 2);
-      // The second block assigns a String to an int, which is only an error
-      // if `p` resolved to package:path.
+      // The second block assigns an ArgParser to an int, which is only an
+      // error if `ArgParser` resolved to package:args.
       expect(
         [for (final d in result.diagnostics) (d.block.startLine, d.code)],
         [(8, 'invalid_assignment')],
       );
     });
 
-    test('leave an unresolved prefix ignored when not configured', () async {
-      final result = await analyzeFixture('ambient_imports');
+    test(
+      'leave an unresolved class ignored when none are configured',
+      () async {
+        final result = await analyzeFixture('ambient_imports');
 
-      expect(result.totalBlocks, 2);
-      expect([for (final d in result.diagnostics) d.describe()], isEmpty);
-    });
+        expect(result.totalBlocks, 2);
+        expect([for (final d in result.diagnostics) d.describe()], isEmpty);
+      },
+    );
   });
 }
