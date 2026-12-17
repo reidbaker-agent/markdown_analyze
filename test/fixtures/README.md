@@ -14,4 +14,5 @@ upstream files listed below, so the tests don't depend on a local checkout.
 The blocks with real errors in these files are intentional, so running the
 `markdown_analyze` command over the whole repository reports them. The command
 has no exclude option yet; a self-lint must leave `test/fixtures/` out, for
-example through `MarkdownAnalyzeConfig.excludedPathSegments`.
+example by adding `'fixtures'` to
+`MarkdownAnalyzeConfig.excludedPathSegments`, which matches folder names.
