@@ -230,103 +230,102 @@ import 'package:test/test.dart';
     );
   });
 
-  group('Real Repository Integration Verification', () {
-    test(
-      'google/skills_lint.dart matches exact shrink-only allowlist of 4 real bugs',
-      () async {
-        const skillsLintRoot =
-            '/usr/local/google/home/reidbaker/agent/mark/repos/skills_lint.dart';
-        if (!Directory(skillsLintRoot).existsSync()) {
-          return;
-        }
+  // Live checks against local clones of the real repositories. Set
+  // MARKDOWN_ANALYZE_REPOS to a directory holding `skills_lint.dart`,
+  // `dart_skills`, and `flutter_skills` checkouts to run them. The fixtures in
+  // test/fixtures_test.dart cover the same cases without a checkout.
+  final liveReposRoot = Platform.environment['MARKDOWN_ANALYZE_REPOS'];
+  group(
+    'Real Repository Integration Verification',
+    skip: (liveReposRoot ?? '').isEmpty
+        ? 'Set MARKDOWN_ANALYZE_REPOS to run live repository checks.'
+        : null,
+    () {
+      test(
+        'google/skills_lint.dart matches exact shrink-only allowlist of 4 real bugs',
+        () async {
+          final skillsLintRoot = p.join(liveReposRoot!, 'skills_lint.dart');
 
-        final analyzer = MarkdownDartAnalyzer(
-          config: MarkdownAnalyzeConfig(
-            fallbackPackageConfigPath: fallbackConfigPath,
-            ambientImports: const [
-              "import 'dart:async';",
-              "import 'dart:io';",
-              "import 'dart:math' as math;",
-              "import 'package:path/path.dart' as p;",
-              "import 'package:path/path.dart' as path;",
-              "import 'package:skills_lint/skills_lint.dart';",
-              "import 'package:test/test.dart';",
-            ],
-          ),
-        );
+          final analyzer = MarkdownDartAnalyzer(
+            config: MarkdownAnalyzeConfig(
+              fallbackPackageConfigPath: fallbackConfigPath,
+              ambientImports: const [
+                "import 'dart:async';",
+                "import 'dart:io';",
+                "import 'dart:math' as math;",
+                "import 'package:path/path.dart' as p;",
+                "import 'package:path/path.dart' as path;",
+                "import 'package:skills_lint/skills_lint.dart';",
+                "import 'package:test/test.dart';",
+              ],
+            ),
+          );
 
-        final result = await analyzer.analyzeDirectory(
-          contextRoot: '$skillsLintRoot/packages/skills_lint',
-          markdownRoot: skillsLintRoot,
-        );
+          final result = await analyzer.analyzeDirectory(
+            contextRoot: '$skillsLintRoot/packages/skills_lint',
+            markdownRoot: skillsLintRoot,
+          );
 
-        expect(result.totalBlocks, greaterThan(50));
-        final nonSyncedDartDiagnostics = [
-          for (final d in result.diagnostics)
-            if (!d.block.filePath.startsWith('skills/dart-')) d.describe(),
-        ];
-        expect(nonSyncedDartDiagnostics, isEmpty);
-      },
-    );
+          expect(result.totalBlocks, greaterThan(50));
+          final nonSyncedDartDiagnostics = [
+            for (final d in result.diagnostics)
+              if (!d.block.filePath.startsWith('skills/dart-')) d.describe(),
+          ];
+          expect(nonSyncedDartDiagnostics, isEmpty);
+        },
+      );
 
-    test(
-      'dart-lang/skills standalone repo passes with 0 diagnostics + 2 expected errors',
-      () async {
-        const dartSkillsRoot =
-            '/usr/local/google/home/reidbaker/agent/mark/repos/dart_skills';
-        if (!Directory(dartSkillsRoot).existsSync()) {
-          return;
-        }
+      test(
+        'dart-lang/skills standalone repo passes with 0 diagnostics + 2 expected errors',
+        () async {
+          final dartSkillsRoot = p.join(liveReposRoot!, 'dart_skills');
 
-        final analyzer = MarkdownDartAnalyzer(
-          config: MarkdownAnalyzeConfig(
-            fallbackPackageConfigPath: fallbackConfigPath,
-          ),
-        );
+          final analyzer = MarkdownDartAnalyzer(
+            config: MarkdownAnalyzeConfig(
+              fallbackPackageConfigPath: fallbackConfigPath,
+            ),
+          );
 
-        final result = await analyzer.analyzeDirectory(
-          contextRoot: dartSkillsRoot,
-          markdownRoot: dartSkillsRoot,
-        );
+          final result = await analyzer.analyzeDirectory(
+            contextRoot: dartSkillsRoot,
+            markdownRoot: dartSkillsRoot,
+          );
 
-        expect(result.totalBlocks, 111);
-        expect(result.verifiedExpectedErrorBlocks, 2);
-        final nonSyncedDartDiagnostics = [
-          for (final d in result.diagnostics)
-            if (!d.block.filePath.startsWith('skills/dart-')) d.describe(),
-        ];
-        expect(nonSyncedDartDiagnostics, isEmpty);
-      },
-    );
+          expect(result.totalBlocks, 111);
+          expect(result.verifiedExpectedErrorBlocks, 2);
+          final nonSyncedDartDiagnostics = [
+            for (final d in result.diagnostics)
+              if (!d.block.filePath.startsWith('skills/dart-')) d.describe(),
+          ];
+          expect(nonSyncedDartDiagnostics, isEmpty);
+        },
+      );
 
-    test(
-      'flutter/skills standalone repo suppresses unresolved StatelessWidget superclass cascades',
-      () async {
-        const flutterSkillsRoot =
-            '/usr/local/google/home/reidbaker/agent/mark/repos/flutter_skills';
-        if (!Directory(flutterSkillsRoot).existsSync()) {
-          return;
-        }
+      test(
+        'flutter/skills standalone repo suppresses unresolved StatelessWidget superclass cascades',
+        () async {
+          final flutterSkillsRoot = p.join(liveReposRoot!, 'flutter_skills');
 
-        final analyzer = MarkdownDartAnalyzer(
-          config: MarkdownAnalyzeConfig(
-            fallbackPackageConfigPath: fallbackConfigPath,
-          ),
-        );
+          final analyzer = MarkdownDartAnalyzer(
+            config: MarkdownAnalyzeConfig(
+              fallbackPackageConfigPath: fallbackConfigPath,
+            ),
+          );
 
-        final result = await analyzer.analyzeDirectory(
-          contextRoot: flutterSkillsRoot,
-          markdownRoot: flutterSkillsRoot,
-        );
+          final result = await analyzer.analyzeDirectory(
+            contextRoot: flutterSkillsRoot,
+            markdownRoot: flutterSkillsRoot,
+          );
 
-        expect(result.totalBlocks, greaterThan(100));
-        expect(result.verifiedExpectedErrorBlocks, 2);
-        final nonSyncedDartDiagnostics = [
-          for (final d in result.diagnostics)
-            if (!d.block.filePath.startsWith('skills/dart-')) d.describe(),
-        ];
-        expect(nonSyncedDartDiagnostics, isEmpty);
-      },
-    );
-  });
+          expect(result.totalBlocks, greaterThan(100));
+          expect(result.verifiedExpectedErrorBlocks, 2);
+          final nonSyncedDartDiagnostics = [
+            for (final d in result.diagnostics)
+              if (!d.block.filePath.startsWith('skills/dart-')) d.describe(),
+          ];
+          expect(nonSyncedDartDiagnostics, isEmpty);
+        },
+      );
+    },
+  );
 }
